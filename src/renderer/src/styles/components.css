@@ -2143,6 +2143,11 @@ html.is-mac .ws-header a {
 .tasks-panel.is-standalone {
   position: fixed;
 }
+/* macOS: the view covers the workspace header, whose drag region would
+ * otherwise swallow clicks on "New task" and the filters (as with .git-client). */
+html.is-mac .tasks-panel {
+  -webkit-app-region: no-drag;
+}
 .tasks-filters {
   display: flex;
   flex-wrap: wrap;

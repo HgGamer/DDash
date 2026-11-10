@@ -180,6 +180,11 @@ function NewTaskForm({ onDone }: { onDone: () => void }) {
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
   const [project, setProject] = useState('');
+  // Fetched rather than read from the store: the pop-out window has no App to fill it.
+  const [projects, setProjects] = useState<string[]>([]);
+  useEffect(() => {
+    void window.api.projects.list().then((list) => setProjects(list.map((p) => p.name)));
+  }, []);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -225,14 +230,20 @@ function NewTaskForm({ onDone }: { onDone: () => void }) {
         disabled={busy}
         onChange={(e) => setNote(e.target.value)}
       />
-      <input
+      <select
         className="task-comment-input tasks-new-project"
         value={project}
-        placeholder="Project"
         aria-label="Project"
         disabled={busy}
         onChange={(e) => setProject(e.target.value)}
-      />
+      >
+        <option value="">No project</option>
+        {projects.map((name) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+      </select>
       <button type="submit" className="statusbar-button" disabled={busy || !title.trim()}>
         Add
       </button>
