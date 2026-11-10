@@ -106,7 +106,8 @@ button {
   border-radius: var(--radius-md);
   padding: 5px 10px;
   cursor: pointer;
-  transition: background var(--motion-fast) var(--ease-out),
+  transition:
+    background var(--motion-fast) var(--ease-out),
     border-color var(--motion-fast) var(--ease-out);
 }
 button:hover {
@@ -227,6 +228,54 @@ html.is-mac .workspace {
 .board-main .board-cell {
   min-width: 0;
   min-height: 0;
+}
+/* Split layout: tiles placed absolutely from the saved container tree (they
+ * carry their own 4px inset, so the grid drops its padding). */
+.workspace-terminals.board-split {
+  padding: 0;
+  overflow: hidden;
+}
+.board-split-handle {
+  position: absolute;
+  z-index: 5;
+  touch-action: none;
+}
+.board-split-handle.is-col {
+  width: 8px;
+  transform: translateX(-50%);
+  cursor: col-resize;
+}
+.board-split-handle.is-row {
+  height: 8px;
+  transform: translateY(-50%);
+  cursor: row-resize;
+}
+.board-split-handle:hover,
+.board-split-handle:active {
+  background: var(--color-accent);
+  opacity: 0.5;
+}
+/* Where a dragged window will land: the half it takes, or the whole tile
+ * (outlined) when dropping on the title bar swaps the two. */
+.board-drop-hint {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  pointer-events: none;
+  background: var(--color-accent);
+  opacity: 0.25;
+}
+.board-drop-hint[data-zone='top'] {
+  bottom: 50%;
+}
+.board-drop-hint[data-zone='bottom'] {
+  top: 50%;
+}
+.board-drop-hint[data-zone='left'] {
+  right: 50%;
+}
+.board-drop-hint[data-zone='right'] {
+  left: 50%;
 }
 .board-cell-head {
   flex: 0 0 auto;
@@ -1940,5 +1989,13 @@ html.is-mac .git-client-toolbar input {
   min-width: 40px;
   text-align: right;
 }
-.git-overview-switch { display:inline-flex; gap:6px; align-items:center; }
-.git-overview-switch .field-input { width: 160px; padding: 4px 7px; font-size: 12px; }
+.git-overview-switch {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.git-overview-switch .field-input {
+  width: 160px;
+  padding: 4px 7px;
+  font-size: 12px;
+}

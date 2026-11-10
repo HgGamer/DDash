@@ -1,5 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { mainPlacements, tileSpans } from '../src/renderer/src/lib/board-layout';
+import {
+  SPLIT_STEP,
+  dragHandle,
+  dropLeaf,
+  fitSplit,
+  layoutSplit,
+  mainPlacements,
+  moveSeparator,
+  parseSplit,
+  splitKeys,
+  tileSpans,
+} from '../src/renderer/src/lib/board-layout';
 
 describe('mainPlacements', () => {
   it('gives a single window the whole board', () => {
@@ -73,5 +84,62 @@ describe('tileSpans', () => {
         expect(last.reduce((a, b) => a + b, 0)).toBe(cols);
       }
     }
+  });
+});
+
+describe('split layout', () => {
+  const cols = fitSplit(null, ['a', 'b', 'c'])!; // a | (b over c)
+
+  it('starts as even columns, like main', () => {
+    expect(cols).toEqual({
+      dir: 'h',
+      sizes: [0.5, 0.5],
+      children: [
+        { key: 'a' },
+        { dir: 'v', sizes: [0.5, 0.5], children: [{ key: 'b' }, { key: 'c' }] },
+      ],
+    });
+  });
+
+  it('dropping on the bottom of a window splits its container; the old one fills the gap', () => {
+    // c goes under a: the b/c column collapses to b alone, a's column splits.
+    const t = dropLeaf(cols, 'c', 'a', 'bottom');
+    expect(t).toEqual({
+      dir: 'h',
+      sizes: [0.5, 0.5],
+      children: [
+        { dir: 'v', sizes: [0.5, 0.5], children: [{ key: 'a' }, { key: 'c' }] },
+        { key: 'b' },
+      ],
+    });
+    expect(layoutSplit(t).cells.get('b')).toEqual({ x: 0.5, y: 0, w: 0.5, h: 1 });
+  });
+
+  it('dropping on the title bar swaps two windows', () => {
+    expect(splitKeys(dropLeaf(cols, 'a', 'c', 'swap'))).toEqual(['c', 'b', 'a']);
+  });
+
+  it('keeps the saved tree, dropping closed windows and adding new ones', () => {
+    const t = fitSplit(cols, ['a', 'b', 'd'])!;
+    expect(splitKeys(t)).toEqual(['a', 'b', 'd']);
+    expect(layoutSplit(t).cells.get('a')).toEqual({ x: 0, y: 0, w: 0.5, h: 1 });
+  });
+
+  it('moves one separator, snapped to the board grid, leaving the others alone', () => {
+    const { handles } = layoutSplit(cols);
+    const row = handles.find((h) => h.dir === 'v')!;
+    const t = dragHandle(cols, row, 0.26) as { children: { sizes: number[] }[]; sizes: number[] };
+    expect(t.sizes).toEqual([0.5, 0.5]);
+    expect(t.children[1].sizes[0]).toBeCloseTo(6 * SPLIT_STEP);
+  });
+
+  it('keeps a step clear of the edges', () => {
+    expect(moveSeparator([0.5, 0.5], 0, 0, SPLIT_STEP)[0]).toBeCloseTo(SPLIT_STEP);
+    expect(moveSeparator([0.5, 0.5], 0, 1, SPLIT_STEP)[1]).toBeCloseTo(SPLIT_STEP);
+  });
+
+  it('rejects a stored value that is not a tree', () => {
+    expect(parseSplit({ cols: [1], rows: [[1]] })).toBeNull();
+    expect(parseSplit(cols)).toBe(cols);
   });
 });

@@ -15,7 +15,35 @@ import { useShellTabs } from '../hooks/useShellTabs';
 import { ModBottomPanel } from './ModModal';
 import { ModSendDialog } from './ModSendDialog';
 import { ENTER_DELAY_MS, pastePayload } from '@shared/console-paste';
-import { mainPlacements, tileSpans } from '../lib/board-layout';
+import {
+  dragHandle,
+  dropLeaf,
+  fitSplit,
+  layoutSplit,
+  mainPlacements,
+  tileSpans,
+  type SplitHandle,
+  splitKeys,
+  type SplitNode,
+} from '../lib/board-layout';
+
+type DropZone = 'top' | 'bottom' | 'left' | 'right' | 'swap';
+
+/** Where a window dropped on a split-layout tile goes: onto the title bar
+ *  swaps the two, anywhere else splits the tile on the nearest edge. */
+function dropZone(e: React.DragEvent<HTMLElement>): DropZone {
+  if ((e.target as HTMLElement).closest('.board-cell-head')) return 'swap';
+  const r = e.currentTarget.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width;
+  const y = (e.clientY - r.top) / r.height;
+  const edges: Array<[DropZone, number]> = [
+    ['left', x],
+    ['right', 1 - x],
+    ['top', y],
+    ['bottom', 1 - y],
+  ];
+  return edges.reduce((a, b) => (b[1] < a[1] ? b : a))[0];
+}
 
 interface Props {
   activeId: ActiveSelection | null;
@@ -34,6 +62,9 @@ export function Workspace({ activeId }: Props) {
   const boardSizes = useStore((s) => s.boardSizes);
   const boardLayout = useStore((s) => s.boardLayout);
   const boardColumns = useStore((s) => s.boardColumns);
+  const boardSplit = useStore((s) => s.boardSplit);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [dropHint, setDropHint] = useState<{ key: string; zone: DropZone } | null>(null);
   const windowLabels = useStore((s) => s.windowLabels);
   const primaryClosed = useStore((s) => s.primaryClosed);
   const ensureMounted = useStore((s) => s.ensureMounted);
@@ -68,11 +99,21 @@ export function Workspace({ activeId }: Props) {
       const { projectId, worktreeId } = parseCompositeKey(k);
       const proj = projects.find((p) => p.id === projectId);
       if (!proj) return null;
-      const worktree = worktreeId ? proj.worktrees.find((w) => w.id === worktreeId) ?? null : null;
+      const worktree = worktreeId
+        ? (proj.worktrees.find((w) => w.id === worktreeId) ?? null)
+        : null;
       if (worktreeId && !worktree) return null;
       return { key: k, proj, worktree };
     })
-    .filter((x): x is { key: string; proj: typeof projects[number]; worktree: typeof projects[number]['worktrees'][number] | null } => x !== null);
+    .filter(
+      (
+        x,
+      ): x is {
+        key: string;
+        proj: (typeof projects)[number];
+        worktree: (typeof projects)[number]['worktrees'][number] | null;
+      } => x !== null,
+    );
 
   // Flatten every mounted selection into its windows: the primary Claude tab
   // plus each open agent / extra Claude window. Each window is one pane, keyed
@@ -167,7 +208,22 @@ export function Workspace({ activeId }: Props) {
     const span = tileCellSpans[i] ?? 1;
     if (span > 1) tileCellStyles.set(key, { gridColumn: `span ${span}` });
   });
-  const mainKey = mainMode ? pinnedKeys[0] ?? null : null;
+  // 'split' layout: a tree of containers; every tile is placed absolutely from
+  // its rect, inset 4px so neighbours keep an 8px gap.
+  const splitMode = boardMode && boardLayout === 'split';
+  const split = splitMode ? fitSplit(boardSplit, pinnedKeys) : null;
+  const splitLayout = split ? layoutSplit(split) : null;
+  const splitCells = new Map<string, React.CSSProperties>();
+  splitLayout?.cells.forEach((r, key) =>
+    splitCells.set(key, {
+      position: 'absolute',
+      left: `calc(${r.x * 100}% + 4px)`,
+      top: `calc(${r.y * 100}% + 4px)`,
+      width: `calc(${r.w * 100}% - 8px)`,
+      height: `calc(${r.h * 100}% - 8px)`,
+    }),
+  );
+  const mainKey = mainMode ? (pinnedKeys[0] ?? null) : null;
   const boardGridStyle: React.CSSProperties | undefined = tileMode
     ? ({ ['--board-cols' as string]: tileCols } as React.CSSProperties)
     : mainGrid
@@ -176,12 +232,18 @@ export function Workspace({ activeId }: Props) {
           ['--board-rows' as string]: mainGrid.rows,
         } as React.CSSProperties)
       : undefined;
-  const layoutClass = tileMode ? 'board-tile' : mainMode ? 'board-main' : 'board-free';
+  const layoutClass = tileMode
+    ? 'board-tile'
+    : mainMode
+      ? 'board-main'
+      : splitMode
+        ? 'board-split'
+        : 'board-free';
 
   const activeKey = activeId ? compositeKey(activeId.projectId, activeId.worktreeId) : null;
-  const activeDocRel = activeKey ? activeDocByKey[activeKey] ?? null : null;
+  const activeDocRel = activeKey ? (activeDocByKey[activeKey] ?? null) : null;
   const activeProjectRoot = activeId
-    ? projects.find((p) => p.id === activeId.projectId)?.path ?? ''
+    ? (projects.find((p) => p.id === activeId.projectId)?.path ?? '')
     : '';
 
   if (!boardMode && !activeKey && resolved.length === 0) {
@@ -223,6 +285,7 @@ export function Workspace({ activeId }: Props) {
           </div>
         )}
         <div
+          ref={gridRef}
           className={`workspace-terminals${boardMode ? ` board-grid ${layoutClass}` : ''}`}
           style={boardGridStyle}
         >
@@ -243,7 +306,10 @@ export function Workspace({ activeId }: Props) {
                 ? {
                     display: 'flex',
                     flexDirection: 'column',
-                    ...(mainCells.get(sessionKey) ?? tileCellStyles.get(sessionKey) ?? {}),
+                    ...(mainCells.get(sessionKey) ??
+                      splitCells.get(sessionKey) ??
+                      tileCellStyles.get(sessionKey) ??
+                      {}),
                     ...(freeMode && size ? { width: size.w, height: size.h } : {}),
                   }
                 : { display: 'none' }
@@ -270,6 +336,17 @@ export function Workspace({ activeId }: Props) {
                     ? (e) => {
                         e.preventDefault();
                         e.dataTransfer.dropEffect = 'move';
+                        if (!split) return;
+                        const zone = dropZone(e);
+                        if (dropHint?.key !== sessionKey || dropHint.zone !== zone)
+                          setDropHint({ key: sessionKey, zone });
+                      }
+                    : undefined
+                }
+                onDragLeave={
+                  split && inBoard
+                    ? (e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropHint(null);
                       }
                     : undefined
                 }
@@ -278,7 +355,13 @@ export function Workspace({ activeId }: Props) {
                     ? (e) => {
                         e.preventDefault();
                         const from = e.dataTransfer.getData('text/plain');
-                        if (from) useStore.getState().reorderBoard(from, sessionKey);
+                        setDropHint(null);
+                        // Only a pinned window moves; a drop from outside carries arbitrary text.
+                        if (split && splitKeys(split).includes(from))
+                          useStore
+                            .getState()
+                            .setBoardSplit(dropLeaf(split, from, sessionKey, dropZone(e)));
+                        else if (from) useStore.getState().reorderBoard(from, sessionKey);
                       }
                     : undefined
                 }
@@ -287,11 +370,16 @@ export function Workspace({ activeId }: Props) {
                     ? (e) => {
                         // CSS `resize` writes the tile's live size; persist it.
                         const el = e.currentTarget;
-                        useStore.getState().setBoardSize(sessionKey, el.offsetWidth, el.offsetHeight);
+                        useStore
+                          .getState()
+                          .setBoardSize(sessionKey, el.offsetWidth, el.offsetHeight);
                       }
                     : undefined
                 }
               >
+                {dropHint?.key === sessionKey && (
+                  <div className="board-drop-hint" data-zone={dropHint.zone} />
+                )}
                 <BoardCellHead
                   sessionKey={sessionKey}
                   windowName={pane.windowName}
@@ -317,6 +405,9 @@ export function Workspace({ activeId }: Props) {
               </div>
             );
           })}
+          {split && splitLayout && (
+            <SplitSeparators tree={split} handles={splitLayout.handles} gridRef={gridRef} />
+          )}
           {!boardMode && activeDocRel && activeId && (
             <div className="workspace-doc-overlay">
               <FileView
@@ -347,7 +438,15 @@ export function Workspace({ activeId }: Props) {
           worktreeId: p.worktree?.id ?? null,
           agentId: p.agentId,
         }))}
-        defaultKey={activeKey ? agentKey(activeId!.projectId, activeId!.worktreeId, activeAgentByKey[activeKey] ?? null) : null}
+        defaultKey={
+          activeKey
+            ? agentKey(
+                activeId!.projectId,
+                activeId!.worktreeId,
+                activeAgentByKey[activeKey] ?? null,
+              )
+            : null
+        }
       />
     </main>
   );
@@ -721,7 +820,7 @@ function WorkspaceContentTabs({ activeId }: { activeId: ActiveSelection }) {
           const sk = agentKey(activeId.projectId, activeId.worktreeId, agentId);
           // Extra Claude windows are numbered after the built-in "Claude Code".
           const label = isClaude
-            ? windowLabels[sk] ?? `Claude ${claudeIds.indexOf(agentId) + 2}`
+            ? (windowLabels[sk] ?? `Claude ${claudeIds.indexOf(agentId) + 2}`)
             : def!.name;
           return (
             <WindowTab
@@ -873,5 +972,58 @@ function AgentLauncher({
         </div>
       )}
     </div>
+  );
+}
+
+/** The draggable separators of the 'split' layout, one between each pair of
+ *  neighbours in every container. Each moves on its own and snaps to the board
+ *  grid (see dragHandle). */
+function SplitSeparators({
+  tree,
+  handles,
+  gridRef,
+}: {
+  tree: SplitNode;
+  handles: SplitHandle[];
+  gridRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  const setBoardSplit = useStore((s) => s.setBoardSplit);
+  const startDrag = (h: SplitHandle) => (e: React.PointerEvent<HTMLDivElement>) => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    // Each move starts from the tree as it was on pointer-down, so the snapped
+    // position is absolute and nothing accumulates.
+    const move = (ev: PointerEvent) => {
+      const r = grid.getBoundingClientRect();
+      const abs = h.dir === 'h' ? (ev.clientX - r.left) / r.width : (ev.clientY - r.top) / r.height;
+      setBoardSplit(dragHandle(tree, h, abs));
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  };
+  return (
+    <>
+      {handles.map((h) => (
+        <div
+          key={`${h.path.join('.')}:${h.i}`}
+          className={`board-split-handle ${h.dir === 'h' ? 'is-col' : 'is-row'}`}
+          role="separator"
+          aria-orientation={h.dir === 'h' ? 'vertical' : 'horizontal'}
+          style={
+            h.dir === 'h'
+              ? { left: `${h.at * 100}%`, top: `${h.node.y * 100}%`, height: `${h.node.h * 100}%` }
+              : { top: `${h.at * 100}%`, left: `${h.node.x * 100}%`, width: `${h.node.w * 100}%` }
+          }
+          onPointerDown={startDrag(h)}
+        />
+      ))}
+    </>
   );
 }

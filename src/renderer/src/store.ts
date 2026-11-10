@@ -29,12 +29,13 @@ import {
 import { compositeKey, parseCompositeKey, agentKey, isClaudeAgentId } from '@shared/ipc';
 import type { TaskCounts } from '@shared/tasks';
 import { applyTheme, loadTheme, type AppTheme } from './lib/theme';
+import { parseSplit, type SplitNode } from './lib/board-layout';
 
-/** How the board arranges its pinned windows. 'tile' and 'main' both fill the
- *  workspace; 'free' lets each tile be dragged and resized freely. */
+/** How the board arranges its pinned windows. 'tile', 'main' and 'split' fill
+ *  the workspace ('split' with draggable separators); 'free' lets each tile be
+ *  dragged and resized freely. */
 
-
-export type BoardLayout = 'free' | 'tile' | 'main';
+export type BoardLayout = 'free' | 'tile' | 'main' | 'split';
 
 const BOARD_KEY = 'dash.board';
 const BOARD_SIZES_KEY = 'dash.boardSizes';
@@ -58,7 +59,15 @@ const BOARD_LAYOUT_KEY = 'dash.boardLayout';
 const BOARD_COLUMNS_KEY = 'dash.boardColumns';
 function loadBoardLayout(): BoardLayout {
   const v = localStorage.getItem(BOARD_LAYOUT_KEY);
-  return v === 'free' || v === 'main' ? v : 'tile';
+  return v === 'free' || v === 'main' || v === 'split' ? v : 'tile';
+}
+const BOARD_SPLIT_KEY = 'dash.boardSplit';
+function loadBoardSplit(): SplitNode | null {
+  try {
+    return parseSplit(JSON.parse(localStorage.getItem(BOARD_SPLIT_KEY) ?? 'null'));
+  } catch {
+    return null;
+  }
 }
 function loadBoardColumns(): number {
   const n = Number(localStorage.getItem(BOARD_COLUMNS_KEY));
@@ -286,6 +295,8 @@ interface AppStore {
   boardLayout: BoardLayout;
   /** Columns for 'tile' layout; 0 = auto (√count). */
   boardColumns: number;
+  /** The 'split' layout's container tree; null = even columns. Persisted. */
+  boardSplit: SplitNode | null;
   /** Custom names for Claude windows, keyed by session key (compositeKey for
    *  the primary tab, agentKey for extra Claude windows). Persisted. */
   windowLabels: Record<string, string>;
@@ -295,7 +306,18 @@ interface AppStore {
    *  unsaved-changes warning on app close. */
   dirtyFiles: Record<string, true>;
   settingsModalOpen: boolean;
-  settingsModalTab: 'appearance' | 'terminal' | 'notifications' | 'git' | 'integrated-terminal' | 'agents' | 'updates' | 'web-access' | 'board' | 'keybindings' | 'startup';
+  settingsModalTab:
+    | 'appearance'
+    | 'terminal'
+    | 'notifications'
+    | 'git'
+    | 'integrated-terminal'
+    | 'agents'
+    | 'updates'
+    | 'web-access'
+    | 'board'
+    | 'keybindings'
+    | 'startup';
   /** Reopen the last session and resume Claude on launch. Persisted. */
   restoreSession: boolean;
   /** Whether the command palette (Cmd/Ctrl+K) is open. */
@@ -366,12 +388,24 @@ interface AppStore {
   setBoardSize: (key: string, w: number, h: number) => void;
   /** Set the board layout mode. */
   setBoardLayout: (layout: BoardLayout) => void;
+  setBoardSplit: (split: SplitNode) => void;
   /** Set the tile-layout column count (0 = auto). */
   setBoardColumns: (columns: number) => void;
   /** Rename a Claude window (empty string reverts to the default label). */
   setWindowLabel: (sessionKey: string, label: string) => void;
   setFileDirty: (id: string, dirty: boolean) => void;
-  openSettings: (tab?: 'terminal' | 'notifications' | 'git' | 'integrated-terminal' | 'agents' | 'updates' | 'web-access' | 'board' | 'startup') => void;
+  openSettings: (
+    tab?:
+      | 'terminal'
+      | 'notifications'
+      | 'git'
+      | 'integrated-terminal'
+      | 'agents'
+      | 'updates'
+      | 'web-access'
+      | 'board'
+      | 'startup',
+  ) => void;
   closeSettings: () => void;
   setRestoreSession: (on: boolean) => void;
   setPaletteOpen: (open: boolean) => void;
@@ -412,6 +446,7 @@ export const useStore = create<AppStore>((set) => ({
   boardSizes: loadBoardSizes(),
   boardLayout: loadBoardLayout(),
   boardColumns: loadBoardColumns(),
+  boardSplit: loadBoardSplit(),
   windowLabels: loadWindowLabels(),
   sidebarOpen: true,
   dirtyFiles: {},
@@ -441,8 +476,7 @@ export const useStore = create<AppStore>((set) => ({
       }
       return {
         activeId: active,
-        mountedKeys:
-          key && !s.mountedKeys.includes(key) ? [...s.mountedKeys, key] : s.mountedKeys,
+        mountedKeys: key && !s.mountedKeys.includes(key) ? [...s.mountedKeys, key] : s.mountedKeys,
         tabs,
         // Any open diff / commit / stash selection belongs to the previously
         // active tab; discard them all.
@@ -511,7 +545,8 @@ export const useStore = create<AppStore>((set) => ({
       for (const [k, v] of Object.entries(s.openAgentsByKey)) {
         if (isMatch(k)) {
           const { projectId: pid, worktreeId } = parseCompositeKey(k);
-          for (const agentId of v) void window.api.pty.close({ projectId: pid, worktreeId, agentId });
+          for (const agentId of v)
+            void window.api.pty.close({ projectId: pid, worktreeId, agentId });
         } else {
           openAgentsByKey[k] = v;
         }
@@ -565,8 +600,7 @@ export const useStore = create<AppStore>((set) => ({
         ...s.shellTabs,
         [selectionKey]: {
           tabs,
-          activeTabId: s.shellTabs[selectionKey]?.activeTabId
-            ?? (tabs[0]?.tabId ?? null),
+          activeTabId: s.shellTabs[selectionKey]?.activeTabId ?? tabs[0]?.tabId ?? null,
         },
       },
     })),
@@ -594,7 +628,9 @@ export const useStore = create<AppStore>((set) => ({
           ...s.shellTabs,
           [selectionKey]: {
             tabs: nextTabs,
-            activeTabId: wasActive ? nextTabs[nextTabs.length - 1]?.tabId ?? null : prev.activeTabId,
+            activeTabId: wasActive
+              ? (nextTabs[nextTabs.length - 1]?.tabId ?? null)
+              : prev.activeTabId,
           },
         },
       };
@@ -664,7 +700,9 @@ export const useStore = create<AppStore>((set) => ({
       const tabs = prev.filter((t) => t !== relPath);
       const wasActive = s.activeDocByKey[selectionKey] === relPath;
       // Fall back to the tab to the left, then right, then the terminal.
-      const nextActive = wasActive ? tabs[idx - 1] ?? tabs[idx] ?? null : s.activeDocByKey[selectionKey];
+      const nextActive = wasActive
+        ? (tabs[idx - 1] ?? tabs[idx] ?? null)
+        : s.activeDocByKey[selectionKey];
       return {
         docTabs: { ...s.docTabs, [selectionKey]: tabs },
         activeDocByKey: { ...s.activeDocByKey, [selectionKey]: nextActive },
@@ -694,7 +732,9 @@ export const useStore = create<AppStore>((set) => ({
       const open = prev.filter((id) => id !== agentId);
       const wasActive = s.activeAgentByKey[selectionKey] === agentId;
       // Fall back to the neighbor agent, else the Claude/doc content (null).
-      const nextActive = wasActive ? open[idx - 1] ?? open[idx] ?? null : s.activeAgentByKey[selectionKey];
+      const nextActive = wasActive
+        ? (open[idx - 1] ?? open[idx] ?? null)
+        : s.activeAgentByKey[selectionKey];
       // Kill the underlying session.
       const { projectId, worktreeId } = parseCompositeKey(selectionKey);
       void window.api.pty.close({ projectId, worktreeId, agentId });
@@ -747,16 +787,20 @@ export const useStore = create<AppStore>((set) => ({
       activeDocByKey: { ...s.activeDocByKey, [selectionKey]: null },
     })),
   selectSidebarView: (view) =>
-    set((s) => (s.sidebarView === view ? { sidebarOpen: !s.sidebarOpen } : { sidebarView: view, sidebarOpen: true })),
+    set((s) =>
+      s.sidebarView === view
+        ? { sidebarOpen: !s.sidebarOpen }
+        : { sidebarView: view, sidebarOpen: true },
+    ),
   toggleBoard: (key) =>
     set((s) => {
-      const board = s.board.includes(key)
-        ? s.board.filter((k) => k !== key)
-        : [...s.board, key];
+      const board = s.board.includes(key) ? s.board.filter((k) => k !== key) : [...s.board, key];
       saveBoard(board);
       // Pinning must mount the window's selection so its pane exists to render.
       const selKey = selectionOf(key);
-      const mountedKeys = s.mountedKeys.includes(selKey) ? s.mountedKeys : [...s.mountedKeys, selKey];
+      const mountedKeys = s.mountedKeys.includes(selKey)
+        ? s.mountedKeys
+        : [...s.mountedKeys, selKey];
       // Pinning the built-in window of a selection whose built-in window is
       // closed reopens it — otherwise the pin would render nothing.
       let primaryClosed = s.primaryClosed;
@@ -790,6 +834,13 @@ export const useStore = create<AppStore>((set) => ({
   setBoardLayout: (layout) => {
     localStorage.setItem(BOARD_LAYOUT_KEY, layout);
     set({ boardLayout: layout });
+  },
+  setBoardSplit: (split) => {
+    const json = JSON.stringify(split);
+    // A drag reports every pointer move; only a snapped step changes anything.
+    if (json === localStorage.getItem(BOARD_SPLIT_KEY)) return;
+    localStorage.setItem(BOARD_SPLIT_KEY, json);
+    set({ boardSplit: split });
   },
   setBoardColumns: (columns) => {
     const n = columns > 0 ? Math.floor(columns) : 0;

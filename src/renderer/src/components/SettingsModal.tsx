@@ -331,15 +331,11 @@ function TerminalPanel() {
     for (const k of Object.keys(patch) as Array<keyof TerminalStyleOptions>) {
       if (patch[k] === undefined) delete next[k];
     }
-    await window.api.settings.setTerminalStyleOverrides(
-      Object.keys(next).length > 0 ? next : null,
-    );
+    await window.api.settings.setTerminalStyleOverrides(Object.keys(next).length > 0 ? next : null);
   };
 
   const hasCustom = !!current.customStyle;
-  const customLabel = current.customStyleName
-    ? `Custom — ${current.customStyleName}`
-    : 'Custom';
+  const customLabel = current.customStyleName ? `Custom — ${current.customStyleName}` : 'Custom';
 
   return (
     <div className="settings-panel">
@@ -395,9 +391,7 @@ function TerminalPanel() {
             type="text"
             value={effective.fontFamily ?? ''}
             placeholder="system default"
-            onChange={(e) =>
-              void patchOverrides({ fontFamily: e.target.value || undefined })
-            }
+            onChange={(e) => void patchOverrides({ fontFamily: e.target.value || undefined })}
           />
         </div>
         <div className="field-row">
@@ -555,9 +549,7 @@ function GitPanel() {
       <section>
         <h4>Git view</h4>
         <div className="field-row">
-          <label className="field-label">
-            Show the Git view panel alongside the terminal
-          </label>
+          <label className="field-label">Show the Git view panel alongside the terminal</label>
           <input
             type="checkbox"
             checked={gv.enabled}
@@ -565,8 +557,8 @@ function GitPanel() {
           />
         </div>
         <p className="preset-desc">
-          When off, the Git toggle button and panel are hidden. Turn this off to reclaim the
-          window width for the terminal.
+          When off, the Git toggle button and panel are hidden. Turn this off to reclaim the window
+          width for the terminal.
         </p>
       </section>
     </div>
@@ -607,10 +599,25 @@ function BoardPanel() {
           <div>
             <div className="preset-label">Main + stack</div>
             <div className="preset-desc">
-              The first window gets the roomiest column — full height while it is alone there
-              (2 windows split in half, 3 give it a column beside a stack of two, 4 become a
-              2×2). The board is always filled completely. Drag a tile to the front to make it
-              the main one.
+              The first window gets the roomiest column — full height while it is alone there (2
+              windows split in half, 3 give it a column beside a stack of two, 4 become a 2×2). The
+              board is always filled completely. Drag a tile to the front to make it the main one.
+            </div>
+          </div>
+        </label>
+        <label className="preset-row">
+          <input
+            type="radio"
+            name="board-layout"
+            checked={layout === 'split'}
+            onChange={() => setBoardLayout('split')}
+          />
+          <div>
+            <div className="preset-label">Split</div>
+            <div className="preset-desc">
+              Windows fill the board in nested containers. Drop a window on another window’s edge to
+              split that container (the space it leaves is filled by its neighbour), or on its title
+              bar to swap the two. Drag any separator to move it on its own; it snaps to a grid.
             </div>
           </div>
         </label>
@@ -768,7 +775,9 @@ function AgentsPanel() {
   // Seed once from the store; this panel is the sole editor while open, so we
   // keep a local draft (which may hold half-typed rows) and persist a
   // sanitized copy on every change.
-  const [rows, setRows] = useState<AgentDef[]>(() => useStore.getState().agents.map((a) => ({ ...a })));
+  const [rows, setRows] = useState<AgentDef[]>(() =>
+    useStore.getState().agents.map((a) => ({ ...a })),
+  );
 
   const persist = (next: AgentDef[]) => {
     setRows(next);
@@ -792,9 +801,7 @@ function AgentsPanel() {
           run through your login shell in the active project/worktree, so anything on your{' '}
           <code>PATH</code> works (e.g. <code>opencode</code> or <code>omlx launch opencode</code>).
         </p>
-        {rows.length === 0 && (
-          <p className="preset-desc">No agents yet. Add one below.</p>
-        )}
+        {rows.length === 0 && <p className="preset-desc">No agents yet. Add one below.</p>}
         {rows.map((row) => (
           <div className="field-row agent-row" key={row.id}>
             <input
@@ -984,9 +991,7 @@ function UpdatesPanel() {
           <button onClick={() => void onCheck()} disabled={!canCheck}>
             Check for updates…
           </button>
-          {canInstall && (
-            <button onClick={() => void onInstall()}>Restart and update</button>
-          )}
+          {canInstall && <button onClick={() => void onInstall()}>Restart and update</button>}
         </div>
       </section>
 
@@ -1006,9 +1011,7 @@ function UpdatesPanel() {
             <select
               className="field-input field-narrow"
               value={settings.channel}
-              onChange={(e) =>
-                void setSettings({ channel: e.target.value as AutoUpdateChannel })
-              }
+              onChange={(e) => void setSettings({ channel: e.target.value as AutoUpdateChannel })}
             >
               <option value="stable">Stable</option>
               <option value="beta">Beta (pre-releases)</option>
@@ -1064,8 +1067,12 @@ function WebAccessPanel() {
   const wa = useStore((s) => s.webAccess);
   const [port, setPortLocal] = useState(String(wa.port));
   const [password, setPasswordLocal] = useState(wa.password);
-  useEffect(() => { setPortLocal(String(wa.port)); }, [wa.port]);
-  useEffect(() => { setPasswordLocal(wa.password); }, [wa.password]);
+  useEffect(() => {
+    setPortLocal(String(wa.port));
+  }, [wa.port]);
+  useEffect(() => {
+    setPasswordLocal(wa.password);
+  }, [wa.password]);
 
   const commitPort = () => {
     const n = Number(port);
@@ -1087,9 +1094,9 @@ function WebAccessPanel() {
       <section>
         <h4>Web access (LAN)</h4>
         <p className="preset-desc">
-          When enabled, Dash serves a mobile-friendly web UI on this machine so you can
-          attach to any active Claude session from another device on the same network.
-          Protected by the password set below. Disabled by default.
+          When enabled, Dash serves a mobile-friendly web UI on this machine so you can attach to
+          any active Claude session from another device on the same network. Protected by the
+          password set below. Disabled by default.
         </p>
         <div className="field-row">
           <label className="field-label">Enable</label>
@@ -1114,7 +1121,9 @@ function WebAccessPanel() {
             placeholder="(unset)"
             onChange={(e) => setPasswordLocal(e.target.value)}
             onBlur={commitPassword}
-            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+            }}
           />
         </div>
         <div className="field-row">
@@ -1127,7 +1136,9 @@ function WebAccessPanel() {
             value={port}
             onChange={(e) => setPortLocal(e.target.value)}
             onBlur={commitPort}
-            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+            }}
           />
         </div>
         <p className="preset-desc">
