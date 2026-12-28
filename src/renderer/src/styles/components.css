@@ -520,7 +520,8 @@ html.is-mac .sidebar-header button {
 
 /* Needs-attention pulse on inactive rows. */
 .sb-row.needs-attention:not(.active) {
-  animation: sb-row-pulse 1.6s var(--ease-out) infinite;
+  background: var(--color-warn-soft);
+  animation: sb-row-pulse 1.6s var(--ease-out) 3;
 }
 @keyframes sb-row-pulse {
   0%,
@@ -2183,7 +2184,7 @@ html.is-mac .tasks-panel {
 .tasks-filter[data-attention='true'] {
   color: var(--color-warn);
   border-color: var(--color-warn);
-  animation: dash-attention 1.2s ease-in-out infinite;
+  animation: dash-attention 1.2s ease-in-out 3;
 }
 .tasks-filter[data-attention='true'][aria-selected='true'] {
   color: var(--color-bg);
@@ -2273,7 +2274,7 @@ html.is-mac .tasks-panel {
 }
 .task-status-dot[data-status='waiting'] {
   background: var(--color-warn);
-  animation: dash-attention 1.2s ease-in-out infinite;
+  animation: dash-attention 1.2s ease-in-out 3;
 }
 .task-status-dot[data-status='done'] {
   background: var(--color-success);
@@ -2423,7 +2424,7 @@ html.is-mac .tasks-panel {
   font-weight: 700;
   line-height: 15px;
   text-align: center;
-  animation: dash-attention 1.2s ease-in-out infinite;
+  animation: dash-attention 1.2s ease-in-out 3;
 }
 
 /* Status-bar alert for tasks waiting on the user. */
@@ -2437,12 +2438,13 @@ html.is-mac .tasks-panel {
   border: 1px solid var(--color-warn);
   border-radius: var(--radius-sm);
   cursor: pointer;
-  animation: dash-attention 1.2s ease-in-out infinite;
+  animation: dash-attention 1.2s ease-in-out 3;
 }
 .statusbar-alert:focus-visible {
   box-shadow: var(--focus-ring);
   outline: none;
 }
+/* Finite on purpose: an endless pulse re-blurs the glass panels every frame (~38% CPU). */
 @keyframes dash-attention {
   0%,
   100% {

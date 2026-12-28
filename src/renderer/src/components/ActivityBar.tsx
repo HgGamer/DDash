@@ -39,7 +39,7 @@ export function ActivityBar() {
     >
       <Icon />
       {!!badge && (
-        <span className="act-badge" aria-hidden="true">
+        <span key={badge} className="act-badge" aria-hidden="true">
           {badge}
         </span>
       )}

@@ -78,6 +78,7 @@ export function StatusBar() {
         )}
         {waiting > 0 && (
           <button
+            key={waiting} // remount so a changed count pulses again
             type="button"
             className="statusbar-alert"
             title="Open the task board"
